@@ -1,8 +1,11 @@
 __pycache__/
 .venv/
 .env
+.env.*
+!.env.example
 output/
 *.wav
 data/
 web/data/
 *.mp4
+*.mov

@@ -6,6 +6,8 @@ Upload a video of someone disassembling a device (an iMac, a phone, whatever) an
 
 Built for the Meta Global AI Developer Hackathon (Oct 27 - Nov 4, 2026, Indie track).
 
+![Demo: offline --mock guide rendered from the synthetic clip](docs/assets/demo.gif)
+
 ## How it works
 
 1. `ingest` pulls the audio track (for transcription) and probes the clip with ffmpeg.
@@ -108,8 +110,10 @@ window that contains the anchor quote, the guide labels them "about mm:ss (±30s
 and a missed segmentation is stamped "not highlighted" instead of a clean frame
 that looks finished. Small parts and low-resolution frames remain the weak spot.
 
-`demo/backup/` is an offline `--mock` guide rendered from a local clip, so the
-page can be opened with no API key. It is not a recording of a live model run.
+`demo/backup/` is an offline `--mock` guide rendered from the synthetic clip
+(`scripts/generate_synth.py --video`), so the page can be opened with no API
+key. It is not a recording of a live model run. Regenerate it with
+`python -m teardown clip.mp4 --mock --out demo/backup`.
 The hosted demo accepts a public YouTube link or an uploaded file. If YouTube
 blocks the server, the job page says so and a file upload is the fallback.
 

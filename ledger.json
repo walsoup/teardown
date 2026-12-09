@@ -1,9 +1,7 @@
 {
  "cap_usd": 20.0,
- "spent_usd": 3.088554,
- "reserved": {
-  "40af1fd293134bd5ac96a1f41f3f6588": 0.835197
- },
+ "spent_usd": 3.186584,
+ "reserved": {},
  "history": [
   {
    "job": "test-job-1",
@@ -189,9 +187,12 @@
    "job": "59f41f8be96e4bb795b29a6f9c39a7b6",
    "actual_usd": 0.111864,
    "ts": 1793817033
+  },
+  {
+   "job": "40af1fd293134bd5ac96a1f41f3f6588",
+   "actual_usd": 0.09803,
+   "ts": 1796791032
   }
  ],
- "reserved_at": {
-  "40af1fd293134bd5ac96a1f41f3f6588": 1796790105
- }
+ "reserved_at": {}
 }

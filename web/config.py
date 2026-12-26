@@ -4,6 +4,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("TEARDOWN_DATA", os.path.join(ROOT, "data"))
+EXAMPLE = os.path.join(ROOT, "example")
 PIPELINE = os.environ.get("TEARDOWN_PKG", os.path.join(ROOT, ".."))
 KEY_FILE = os.environ.get("TEARDOWN_KEY_FILE")
 RATE_LIMIT_PER_HOUR = int(os.environ.get("TEARDOWN_RATE_PER_HOUR", "2"))
@@ -20,5 +21,3 @@ if PIPELINE not in sys.path:
     sys.path.insert(0, PIPELINE)
 COOKIE_KEY = (os.environ.get("TD_COOKIE_SECRET") or os.urandom(24).hex()).encode()
 ALLOWED_FILE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".pdf"}
-
-

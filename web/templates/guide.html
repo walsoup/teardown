@@ -1,0 +1,47 @@
+<section class="band cover">
+  <div>
+    <h1>{{device}}</h1>
+    <p>{{count}} steps. The times are the stretch of narration each step came from.</p>
+    {{notes}}
+    {{credit}}
+    {{pdf}}
+  </div>
+  <div class="kit"><h2>Tools</h2>{{tools}}</div>
+  <div class="kit"><h2>Parts</h2>{{parts}}</div>
+</section>
+
+<div class="bench" id="guide" data-base="{{base}}">
+  <aside class="side">
+    <video id="video" controls playsinline preload="metadata" poster="{{poster}}" src="{{base}}/video.mp4" aria-label="Source footage"></video>
+    <p id="video-error" class="note" hidden>The footage could not be played. The steps below still work without it.</p>
+    <div class="tally"><progress id="tally-bar" max="{{count}}" value="0" aria-label="Steps done"></progress>
+      <span id="tally" aria-live="polite">0 of {{count}} done</span></div>
+    <details id="index" open>
+      <summary>All steps</summary>
+      <div class="tools">
+        <label class="hidden" for="find">Find a step, part or tool</label>
+        <input type="search" id="find" placeholder="Find a step, part or tool">
+        <button type="button" id="reverse" class="button quiet" aria-pressed="false">Reassembly order</button>
+      </div>
+      <ol id="rows" class="index-rows">{{rows}}</ol>
+      <p id="no-rows" hidden>No step matches that.</p>
+    </details>
+  </aside>
+
+  <div class="work">
+    <p id="reverse-note" class="note" hidden>These are the teardown steps in reverse. The video never showed reassembly, so check cable routing and screw positions yourself.</p>
+    <div id="steps">{{steps}}</div>
+    <div class="controls" role="group" aria-label="Step controls">
+      <button type="button" id="prev" class="button quiet">{{icon_left}}<span>Previous</span></button>
+      <button type="button" id="done" class="button" aria-pressed="false">{{icon_check}}<span id="done-label">Mark done</span></button>
+      <button type="button" id="keep" class="button quiet" aria-pressed="false" aria-label="Bookmark this step">{{icon_bookmark}}</button>
+      <button type="button" id="next" class="button quiet"><span>Next</span>{{icon_right}}</button>
+    </div>
+    <p class="keys"><kbd>J</kbd> or <kbd>←</kbd> previous, <kbd>K</kbd> or <kbd>→</kbd> next, <kbd>D</kbd> done</p>
+  </div>
+</div>
+
+<dialog id="zoom" aria-label="Step picture">
+  <button type="button" id="zoom-close" class="button quiet" aria-label="Close picture">{{icon_close}}</button>
+  <img id="zoom-img" alt="">
+</dialog>

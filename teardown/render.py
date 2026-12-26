@@ -1,23 +1,26 @@
 """Stage 4: draw the guide look with OpenCV.
 
 Per step: dim everything except the segmented part, trace the part
-outline, drop a numbered badge, and add a 2x zoom inset of the part.
+outline, drop a numbered badge, and add a zoom inset of the part.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-_cv2 = None
-def _cv():
-    global _cv2
-    if _cv2 is None:
-        import cv2
-        _cv2 = cv2
-    return _cv2
+ACCENT = (34, 47, 211)      # signal red, BGR
+BADGE = ACCENT
 
-ACCENT = (200, 130, 0)      # iFixit-ish blue, BGR
-BADGE = (60, 60, 220)       # red-ish badge, BGR
+
+def _cv():
+    """OpenCV, imported on first use so the web app starts without it."""
+    import cv2
+    return cv2
+
+
+def _unit(image: np.ndarray) -> float:
+    """Label scale: 1.0 at 854px wide, so a 1080p frame is not stamped with specks."""
+    return max(0.6, min(3.0, image.shape[1] / 854))
 
 
 def full_frame_mask(shape: tuple[int, int], box: tuple[int, int, int, int], mask: np.ndarray) -> np.ndarray:
@@ -72,7 +75,10 @@ def annotate(frame_path: str, box: tuple[int, int, int, int], mask: np.ndarray,
             raise RuntimeError(f"could not write {out_path}")
         return out_path
 
-    dimmed = (frame * 0.35).astype(np.uint8)
+    grey = cv.cvtColor(cv.cvtColor(frame, cv.COLOR_BGR2GRAY), cv.COLOR_GRAY2BGR)
+    # Mute the surroundings but keep them recognisable: the reader still has to
+    # find this part on a real device.
+    dimmed = cv.addWeighted(grey, 0.35, frame, 0.3, 0)
     out = np.where(part[..., None] > 0, frame, dimmed)
     contours, _ = cv.findContours(part, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
     cv.drawContours(out, contours, -1, ACCENT, thickness=max(2, width // 400))
@@ -89,50 +95,54 @@ def annotate(frame_path: str, box: tuple[int, int, int, int], mask: np.ndarray,
 def _banner(image: np.ndarray, text: str) -> None:
     cv = _cv()
     height, width = image.shape[:2]
-    cv.rectangle(image, (0, height - 36), (width, height), (255, 255, 255), -1)
-    cv.putText(image, text, (12, height - 12), cv.FONT_HERSHEY_SIMPLEX,
-               0.6, BADGE, 2, cv.LINE_AA)
+    u = _unit(image)
+    cv.rectangle(image, (0, height - int(36 * u)), (width, height), (255, 255, 255), -1)
+    cv.putText(image, text, (int(12 * u), height - int(12 * u)), cv.FONT_HERSHEY_SIMPLEX,
+               0.6 * u, BADGE, max(1, round(2 * u)), cv.LINE_AA)
 
 
 def _badge(image: np.ndarray, step_no: int, avoid_mask: np.ndarray | None = None) -> None:
     cv = _cv()
-    height, width = image.shape[:2]
-    cx, cy = 44, 44
-    if avoid_mask is not None and avoid_mask.shape[0] >= 90 and avoid_mask.shape[1] >= 90:
-        if int(avoid_mask[:90, :90].max()) > 0:
-            cx = max(44, width - 44)
-    radius = 30
-    cv.circle(image, (cx, cy), radius, BADGE, -1)
-    cv.circle(image, (cx, cy), radius, (255, 255, 255), 2)
+    width = image.shape[1]
+    u = _unit(image)
+    cx = cy = int(44 * u)
+    corner = int(90 * u)
+    if avoid_mask is not None and avoid_mask[:corner, :corner].any():
+        cx = max(cx, width - cx)
+    radius = int(30 * u)
+    cv.circle(image, (cx, cy), radius, BADGE, -1, cv.LINE_AA)
+    cv.circle(image, (cx, cy), radius, (255, 255, 255), max(1, round(2 * u)), cv.LINE_AA)
     label = str(step_no)
-    scale = 1.1 if len(label) == 1 else (0.8 if len(label) == 2 else 0.55)
-    (tw, th), _ = cv.getTextSize(label, cv.FONT_HERSHEY_SIMPLEX, scale, 2)
+    scale = u * {1: 1.1, 2: 0.8}.get(len(label), 0.55)
+    weight = max(1, round(2 * u))
+    (tw, th), _ = cv.getTextSize(label, cv.FONT_HERSHEY_SIMPLEX, scale, weight)
     cv.putText(image, label, (cx - tw // 2, cy + th // 2), cv.FONT_HERSHEY_SIMPLEX,
-               scale, (255, 255, 255), 2, cv.LINE_AA)
-    del height
+               scale, (255, 255, 255), weight, cv.LINE_AA)
 
 
 def _caption(image: np.ndarray, text: str, box: tuple[int, int, int, int] | None) -> None:
     cv = _cv()
     height, width = image.shape[:2]
+    # OpenCV's built-in font is ASCII only; anything else would print as "???".
     label = text.strip()[:42]
-    if not label:
+    if not label or not label.isascii():
         return
-    (tw, th), _ = cv.getTextSize(label, cv.FONT_HERSHEY_SIMPLEX, 0.55, 1)
+    u = _unit(image)
+    scale, weight, pad = 0.6 * u, max(1, round(1.4 * u)), int(7 * u)
+    (tw, th), _ = cv.getTextSize(label, cv.FONT_HERSHEY_SIMPLEX, scale, weight)
     if box is None:
-        x, y = 12, 28
+        # Beside the step badge, which owns the top-left corner.
+        x, y = int(90 * u), int(44 * u) + th // 2
     else:
-        x = min(max(0, box[0]), max(0, width - tw - 8))
-        y = max(th + 6, box[1] - 8)
-        if y > height - 8:
-            y = max(th + 6, height - 8)
-    cv.rectangle(image, (x - 4, y - th - 6), (x + tw + 6, y + 6), (255, 255, 255), -1)
-    cv.putText(image, label, (x, y), cv.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv.LINE_AA)
+        x = min(max(pad, box[0]), max(pad, width - tw - pad))
+        y = min(max(th + pad, box[1] - pad * 2), height - pad)
+    cv.rectangle(image, (x - pad, y - th - pad), (x + tw + pad, y + pad), (255, 255, 255), -1)
+    cv.putText(image, label, (x, y), cv.FONT_HERSHEY_SIMPLEX, scale, (20, 20, 20), weight, cv.LINE_AA)
 
 
 def _inset(image: np.ndarray, frame: np.ndarray, part: np.ndarray,
            boxes: list[tuple[int, int, int, int]]) -> None:
-    """2x crop placed on the opposite side of the mask, clamped to the frame."""
+    """Adaptive zoom crop placed on the opposite side of the mask, clamped to the frame."""
     cv = _cv()
     height, width = frame.shape[:2]
     if not boxes:
@@ -146,15 +156,24 @@ def _inset(image: np.ndarray, frame: np.ndarray, part: np.ndarray,
     cx2, cy2 = min(width, x2 + pad), min(height, y2 + pad)
     if cx2 <= cx1 or cy2 <= cy1:
         return
+    if max(x2 - x1, y2 - y1) > 0.3 * min(width, height):
+        return  # already large in the frame; an inset would only cover context
     crop = frame[cy1:cy2, cx1:cx2].copy()
     crop_mask = part[cy1:cy2, cx1:cx2]
     if crop.size == 0:
         return
     contours, _ = cv.findContours(crop_mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
     cv.drawContours(crop, contours, -1, ACCENT, thickness=max(1, crop.shape[1] // 200))
-    zoom = cv.resize(crop, None, fx=2, fy=2, interpolation=cv.INTER_CUBIC)
-    zh, zw = zoom.shape[:2]
     max_w, max_h = max(1, width // 3), max(1, height // 3)
+    # Small parts (< the 48px segmentation floor) get more zoom so the bbox
+    # covers ~20-25% of the inset side; everything else stays at 2x.
+    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+    factor = 2.0
+    if max(bw, bh) < 48:
+        fill = 0.225 * min(max_w / bw, max_h / bh)
+        factor = min(6.0, max(2.0, fill))
+    zoom = cv.resize(crop, None, fx=factor, fy=factor, interpolation=cv.INTER_CUBIC)
+    zh, zw = zoom.shape[:2]
     scale = min(max_w / zw, max_h / zh, 1.0)
     if scale < 1.0:
         zoom = cv.resize(zoom, None, fx=scale, fy=scale)
@@ -168,5 +187,3 @@ def _inset(image: np.ndarray, frame: np.ndarray, part: np.ndarray,
     cv.rectangle(image, (max(0, ox - 3), max(0, oy - 3)),
                  (min(width - 1, ox + zw + 3), min(height - 1, oy + zh + 3)), ACCENT, 2)
     image[oy:oy + zh, ox:ox + zw] = zoom
-
-

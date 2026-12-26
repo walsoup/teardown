@@ -12,6 +12,7 @@ quote against the claimed window and re-anchors or drops failures.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import unicodedata
@@ -217,32 +218,41 @@ def parse_steps(text: str, duration: float, timed_transcript=None,
     if timed_transcript is not None:
         chunks = [(float(chunk["t"]), _norm(chunk["text"])) for chunk in timed_transcript]
     steps = []
+    dropped: list[dict] = []
+
+    def drop(reason: str, raw=None) -> None:
+        quote = raw.get("anchor_quote") if isinstance(raw, dict) else ""
+        dropped.append({"reason": reason, "anchor": str(quote or "")[:120]})
+
     for raw in raw_steps:
         if not isinstance(raw, dict):
+            drop("not_a_dict")
             continue
         try:
             claimed = float(raw["t"])
         except (TypeError, ValueError, KeyError):
-            continue
-        import math
-        if math.isnan(claimed) or math.isinf(claimed):
+            claimed = math.nan
+        if not math.isfinite(claimed):
+            drop("bad_t", raw)
             continue
         claimed = min(max(claimed, 0.0), duration)
         anchor = _norm(str(raw.get("anchor_quote", "")))
+        window_start = window_end = claimed
         if chunks is not None:
-            if not anchor or len(anchor) < _MIN_ANCHOR_CHARS:
+            if len(anchor) < _MIN_ANCHOR_CHARS:
+                drop("short_anchor", raw)
                 continue
             hits = _quote_hits(anchor, chunks)
             if not hits:
+                drop("anchor_not_found", raw)
                 continue
             claimed = min(hits, key=lambda found: (abs(found - claimed), found))
-        title = raw.get("title")
-        instruction = raw.get("instruction")
-        if title is None or instruction is None:
-            continue
-        title = str(title).strip()
-        instruction = str(instruction).strip()
+            window_start = claimed
+            window_end = min(window_start + window_s, float(duration))
+        title = str(raw.get("title") or "").strip()
+        instruction = str(raw.get("instruction") or "").strip()
         if not title or not instruction:
+            drop("missing_title_or_instruction", raw)
             continue
         part = str(raw.get("part") or "").strip()
         if not part or part == "None":
@@ -258,6 +268,8 @@ def parse_steps(text: str, duration: float, timed_transcript=None,
         steps.append(
             {
                 "t": claimed,
+                "window_start": float(window_start),
+                "window_end": float(window_end),
                 "part": part,
                 "title": title,
                 "instruction": instruction,
@@ -274,14 +286,19 @@ def parse_steps(text: str, duration: float, timed_transcript=None,
         # An empty plan is not a plan: fail closed instead of marking the
         # job done with 0 steps and settling the full spend.
         raise ValueError("plan has no usable steps")
-    coverage_warning = False
-    if chunks and steps and duration - steps[-1]["t"] > window_s * 2:
-        coverage_warning = True
+    # Warn when the plan stops well short of the end of the video, or when more
+    # than 15% of the proposed steps failed verification.
+    ends_early = bool(chunks) and duration - steps[-1]["t"] > window_s * 2
+    coverage_warning = ends_early or len(dropped) / len(raw_steps) > 0.15
     return {
         "device": str(data.get("device") or "device"),
         "tools_summary": _as_tools(data.get("tools_summary")),
         "steps": steps,
         "coverage_warning": coverage_warning,
+        "duration": float(duration),
+        "dropped": len(dropped),
+        "dropped_details": dropped,
+        "total_candidates": len(raw_steps),
     }
 
 

@@ -1,0 +1,192 @@
+{
+ "device": "Sample phone",
+ "tools_summary": [
+  "Pentalobe P2 screwdriver",
+  "Plastic opening pick",
+  "Plastic spudger",
+  "Fingers",
+  "Tweezers"
+ ],
+ "steps": [
+  {
+   "t": 0.0,
+   "frame_t": 1.2000000000000002,
+   "window_start": 0.0,
+   "window_end": 6.0,
+   "part": "screws",
+   "title": "Remove the two bottom screws",
+   "tool": "Pentalobe P2 screwdriver",
+   "fasteners": "Two screws on the bottom edge",
+   "connectors": "",
+   "caution": "",
+   "source": "Take out the two screws on the bottom edge",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Remove the two screws from the bottom edge of the phone."
+    },
+    {
+     "type": "note",
+     "text": "Keep them together. They go back in the same holes."
+    }
+   ],
+   "instruction": "Remove the two screws from the bottom edge of the phone. Keep them together. They go back in the same holes.",
+   "segmented": true,
+   "image": "step-1.jpg",
+   "candidates": []
+  },
+  {
+   "t": 6.0,
+   "frame_t": 7.2,
+   "window_start": 6.0,
+   "window_end": 12.0,
+   "part": "back cover",
+   "title": "Lift off the back cover",
+   "tool": "Plastic opening pick",
+   "fasteners": "",
+   "connectors": "",
+   "caution": "",
+   "source": "Work the pick around the edge and lift the cover away",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Slide the pick around the edge until the cover comes loose."
+    },
+    {
+     "type": "action",
+     "text": "Lift the cover away from the frame."
+    }
+   ],
+   "instruction": "Slide the pick around the edge until the cover comes loose. Lift the cover away from the frame.",
+   "segmented": true,
+   "image": "step-2.jpg",
+   "candidates": []
+  },
+  {
+   "t": 12.0,
+   "frame_t": 13.2,
+   "window_start": 12.0,
+   "window_end": 18.0,
+   "part": "battery connector",
+   "title": "Disconnect the battery",
+   "tool": "Plastic spudger",
+   "fasteners": "",
+   "connectors": "Press-fit battery connector",
+   "caution": "",
+   "source": "Pop the battery connector straight up before anything else",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Pry the battery connector straight up off the logic board."
+    },
+    {
+     "type": "caution",
+     "text": "Do this before touching any other part."
+    }
+   ],
+   "instruction": "Pry the battery connector straight up off the logic board. Do this before touching any other part.",
+   "segmented": true,
+   "image": "step-3.jpg",
+   "candidates": []
+  },
+  {
+   "t": 18.0,
+   "frame_t": 19.2,
+   "window_start": 18.0,
+   "window_end": 24.0,
+   "part": "battery",
+   "title": "Lift out the battery",
+   "tool": "Fingers",
+   "fasteners": "",
+   "connectors": "",
+   "caution": "",
+   "source": "The battery lifts straight out",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Lift the battery straight out of the frame."
+    }
+   ],
+   "instruction": "Lift the battery straight out of the frame.",
+   "segmented": true,
+   "image": "step-4.jpg",
+   "candidates": []
+  },
+  {
+   "t": 24.0,
+   "frame_t": 25.2,
+   "window_start": 24.0,
+   "window_end": 30.0,
+   "part": "camera module",
+   "title": "Remove the camera module",
+   "tool": "Tweezers",
+   "fasteners": "",
+   "connectors": "",
+   "caution": "",
+   "source": "Pull the camera module out with tweezers",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Grip the camera module by its edge and lift it out."
+    },
+    {
+     "type": "note",
+     "text": "Do not touch the lenses."
+    }
+   ],
+   "instruction": "Grip the camera module by its edge and lift it out. Do not touch the lenses.",
+   "segmented": true,
+   "image": "step-5.jpg",
+   "candidates": []
+  },
+  {
+   "t": 30.0,
+   "frame_t": 31.2,
+   "window_start": 30.0,
+   "window_end": 36.0,
+   "part": "loudspeaker",
+   "title": "Remove the loudspeaker",
+   "tool": "Fingers",
+   "fasteners": "",
+   "connectors": "",
+   "caution": "",
+   "source": "Next the loudspeaker comes out",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Lift the loudspeaker out of the bottom of the frame."
+    }
+   ],
+   "instruction": "Lift the loudspeaker out of the bottom of the frame.",
+   "segmented": true,
+   "image": "step-6.jpg",
+   "candidates": []
+  },
+  {
+   "t": 36.0,
+   "frame_t": 37.2,
+   "window_start": 36.0,
+   "window_end": 42.0,
+   "part": "logic board",
+   "title": "Lift out the logic board",
+   "tool": "Fingers",
+   "fasteners": "",
+   "connectors": "",
+   "caution": "",
+   "source": "Last, lift out the logic board by its edges",
+   "lines": [
+    {
+     "type": "action",
+     "text": "Hold the logic board by its edges and lift it out."
+    }
+   ],
+   "instruction": "Hold the logic board by its edges and lift it out.",
+   "segmented": true,
+   "image": "step-7.jpg",
+   "candidates": []
+  }
+ ],
+ "duration": 42.0,
+ "coverage_warning": false,
+ "attribution": "Drawn by scripts/generate_synth.py"
+}

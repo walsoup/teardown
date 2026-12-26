@@ -1,0 +1,97 @@
+<section class="band hero">
+  <div class="pitch">
+    <h1>Turn a teardown video into a repair guide</h1>
+    <p>Upload someone taking a device apart. You get back one picture per step, with the part outlined and the instructions taken from what they say.</p>
+
+    <form id="build" class="build" method="post" action="/jobs" enctype="multipart/form-data" data-max-mb="{{max_mb}}">
+      {{error}}
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <label class="drop" id="drop" for="video">
+        {{icon_upload}}
+        <span><b id="drop-title">Choose a video or drop it here</b>
+        <small id="drop-note">mp4, mov or webm, up to {{max_mb}} MB and {{max_minutes}} minutes, with narration in it</small></span>
+        <input type="file" id="video" name="video" accept="video/mp4,video/quicktime,video/webm">
+      </label>
+      <div class="field">
+        <label for="url">Or paste a YouTube link</label>
+        <input type="url" id="url" name="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=">
+      </div>
+      <div class="field">
+        <label for="attribution">Credit for the footage (optional)</label>
+        <input type="text" id="attribution" name="attribution" maxlength="200" placeholder="Creator, license, source">
+      </div>
+      <label class="check"><input type="checkbox" id="rights" name="rights" value="yes" required>
+        <span>I have the right to share this footage.</span></label>
+      <button class="button" id="submit" type="submit">Build the guide</button>
+      <div id="upload" hidden>
+        <progress id="upload-bar" max="100" value="0" aria-label="Upload progress"></progress>
+        <p id="upload-note" aria-live="polite">Starting the upload</p>
+      </div>
+      <p class="small">This is a public demo. {{training}} Guides are deleted after {{ttl_hours}} hours.</p>
+    </form>
+  </div>
+
+  <svg class="exploded" viewBox="0 0 540 590" role="img" aria-label="A phone drawn in layers: display, logic board, battery and back cover">
+    <path class="axis" d="M236 60v330M20 180v325M133 240v330M349 118v330"/>
+    <g transform="matrix(.866 .5 -.866 .5 236 384)">
+      <rect class="edge" x="10" y="10" width="130" height="250" rx="22"/>
+      <rect class="cover" width="130" height="250" rx="22"/>
+      <rect class="cover-lens" x="12" y="12" width="44" height="58" rx="12"/>
+      <circle class="glass" cx="34" cy="28" r="10"/><circle class="glass" cx="34" cy="54" r="10"/>
+    </g>
+    <g transform="matrix(.866 .5 -.866 .5 236 272)">
+      <rect class="edge" x="10" y="10" width="130" height="250" rx="22"/>
+      <rect class="frame" width="130" height="250" rx="22"/>
+      <rect class="well" x="8" y="8" width="114" height="234" rx="15"/>
+      <rect class="edge" x="26" y="104" width="86" height="126" rx="6"/>
+      <rect class="battery" x="20" y="98" width="86" height="126" rx="6"/>
+      <path class="battery-line" d="M20 116h86M20 206h86"/>
+    </g>
+    <g transform="matrix(.866 .5 -.866 .5 236 160)">
+      <path class="edge" d="M18 18h104v90H76v52H18z"/>
+      <path class="board" d="M12 12h104v90H70v52H12z"/>
+      <rect class="chip" x="24" y="24" width="34" height="34" rx="2"/>
+      <rect class="chip" x="68" y="26" width="36" height="22" rx="2"/>
+      <rect class="chip" x="68" y="58" width="22" height="22" rx="2"/>
+      <rect class="chip" x="24" y="72" width="28" height="20" rx="2"/>
+      <rect class="plug" x="24" y="112" width="30" height="12" rx="2"/>
+    </g>
+    <g transform="matrix(.866 .5 -.866 .5 236 48)">
+      <rect class="edge" x="10" y="10" width="130" height="250" rx="22"/>
+      <rect class="frame" width="130" height="250" rx="22"/>
+      <rect class="screen" x="7" y="7" width="116" height="236" rx="16"/>
+      <path class="shine" d="M7 150 123 50V95L7 200z"/>
+      <rect class="frame" x="50" y="16" width="30" height="8" rx="4"/>
+    </g>
+    <g class="leader">
+      <path d="M345 113h55M330 226h70M250 384h150M349 449h51"/>
+      <circle cx="345" cy="113" r="4"/><circle cx="330" cy="226" r="4"/><circle cx="250" cy="384" r="4"/><circle cx="349" cy="449" r="4"/>
+    </g>
+    <g class="names"><text x="408" y="119">Display</text><text x="408" y="232">Logic board</text><text x="408" y="390">Battery</text><text x="408" y="455">Back cover</text></g>
+  </svg>
+</section>
+
+<section class="band sample">
+  <div class="lead">
+    <h2>See a finished guide first</h2>
+    <p>The sample opens a small phone in seven steps. Step through it, tick steps off, or play the matching moment in the clip.</p>
+    <a class="button" href="/example">Open the sample guide</a>
+  </div>
+  <ol class="frames">
+    <li><a href="/example#step-1"><img loading="lazy" src="/example/step-1.jpg" alt="">Remove the screws</a></li>
+    <li><a href="/example#step-4"><img loading="lazy" src="/example/step-4.jpg" alt="">Lift out the battery</a></li>
+    <li><a href="/example#step-7"><img loading="lazy" src="/example/step-7.jpg" alt="">Lift out the logic board</a></li>
+  </ol>
+</section>
+
+<section class="band how">
+  <h2>How a video becomes a guide</h2>
+  <ul>
+    <li><h3>The narration is transcribed</h3><p>It is cut into 30-second windows, so every sentence has a known place in the video.</p></li>
+    <li><h3>Steps are planned and checked</h3><p>Each step must quote the narrator. A step whose quote is not in the transcript is left out.</p></li>
+    <li><h3>Parts are outlined</h3><p>The clearest frame is picked for each step. If the named part cannot be found in it, the guide says so.</p></li>
+  </ul>
+  <p>A 20-minute video often takes 10 to 25 minutes. You can close the tab while it builds and come back in the same browser.</p>
+</section>
+
+{{recent}}

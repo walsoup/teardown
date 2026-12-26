@@ -252,10 +252,10 @@ def _stream_to_file(job_id, url, dest, cap, pct_lo, pct_hi, label, deadline):
                     return False
                 if total:
                     frac = pct_lo + (pct_hi - pct_lo) * min(1.0, got / total)
-                    set_stage(job_id, "downloading the video", round(frac, 1),
+                    set_stage(job_id, "Downloading the video", round(frac, 1),
                               f"{got // (1024*1024)} of {total // (1024*1024)} MB ({label})")
                 else:
-                    set_stage(job_id, "downloading the video", None,
+                    set_stage(job_id, "Downloading the video", None,
                               f"{got // (1024*1024)} MB ({label})")
     except requests.RequestException as e:
         print(f"[yt fetch job {job_id[:8]}] {label}: {type(e).__name__} {e}", flush=True)
@@ -283,7 +283,7 @@ def _invidious_download(job_id, video_id, video_path):
         if time.time() > deadline:
             break
         host = urlparse(base).hostname
-        set_stage(job_id, "downloading the video", 2.0, f"resolving via {host}")
+        set_stage(job_id, "Downloading the video", 2.0, f"resolving via {host}")
         info = _json_public(f"{base}/api/v1/videos/{video_id}?local=true",
                             20, INFO_CAP_BYTES)
         if info is None:
@@ -320,7 +320,7 @@ def _invidious_download(job_id, video_id, video_path):
               and _stream_to_file(job_id, afmt["url"], apart, AUDIO_CAP_BYTES,
                                   75.0, 95.0, "audio", deadline))
         if ok:
-            set_stage(job_id, "downloading the video", 97.0, "joining audio and video")
+            set_stage(job_id, "Downloading the video", 97.0, "Joining audio and video")
             try:
                 proc = _ffmpeg_mux(vpart, apart, video_path,
                                    "avc1" in (vfmt.get("type") or ""),
@@ -378,7 +378,7 @@ def _ytdlp_download(job_id, url, video_path):
                 det = f"{m.group(1)}% of {m.group(2)}"
                 if m.group(3):
                     det += f" at {m.group(3)}"
-                set_stage(job_id, "downloading the video", round(5 * frac, 1), det)
+                set_stage(job_id, "Downloading the video", round(5 * frac, 1), det)
             if time.time() - t0 > DL_DEADLINE_S:
                 proc.kill()
                 break

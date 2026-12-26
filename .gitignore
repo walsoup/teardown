@@ -8,4 +8,5 @@ output/
 data/
 web/data/
 *.mp4
+!web/example/video.mp4
 *.mov

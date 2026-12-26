@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="Turn a narrated teardown video into an illustrated, step-by-step repair guide.">
+<link rel="stylesheet" href="/static/site.css?v={{version}}">
+{{script}}
+</head>
+<body class="{{page}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">Teardown</a>
+  <nav aria-label="Main"><a href="/example">Sample guide</a><a href="/#build">Build a guide</a></nav>
+</header>
+<main id="main">
+{{content}}
+</main>
+<footer class="foot">
+  <p>Guides are generated from video and are not checked by a technician. Follow the manufacturer's service manual for an actual repair.</p>
+  <p><a href="https://github.com/walsoup/teardown">Source on GitHub</a></p>
+</footer>
+</body>
+</html>

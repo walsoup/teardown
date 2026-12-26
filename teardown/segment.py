@@ -19,7 +19,14 @@ from .meta_api import MetaApi
 # A weak or speck-sized mask is treated as no match. Fail-closed means an
 # empty record list AND a mask that is too unsure or too small to draw.
 MIN_CONFIDENCE = 0.35
+# Below this many foreground pixels a mask is small enough to be a stray
+# edge of the part, so it must also clear SMALL_MASK_CONFIDENCE.
 MIN_FOREGROUND = 48
+# The speck floor scales with the box's short side (a large frame needs more
+# pixels than a thumbnail to believe a mask), but never drops below 12.
+MIN_FOREGROUND_FLOOR = 12
+FOREGROUND_FLOOR_RATIO = 0.015
+SMALL_MASK_CONFIDENCE = 0.5
 
 
 class SegmentTransient(Exception):
@@ -30,13 +37,23 @@ class SegmentTransient(Exception):
     a transient API failure."""
 
 
+def _foreground_floor(bounds: tuple[int, int, int, int]) -> int:
+    """Smallest believable mask for this box, scaled by its short side."""
+    left, top, right, bottom = (int(v) for v in bounds)
+    short_side = min(bottom - top, right - left)
+    return max(MIN_FOREGROUND_FLOOR, int(FOREGROUND_FLOOR_RATIO * short_side))
+
+
 def evaluate_mask(raster: np.ndarray, bounds: tuple[int, int, int, int],
                   confidence: float | None, min_confidence: float = MIN_CONFIDENCE,
-                  min_foreground: int = MIN_FOREGROUND) -> bool:
+                  min_foreground: int = MIN_FOREGROUND,
+                  small_mask_confidence: float = SMALL_MASK_CONFIDENCE) -> bool:
     """True when a decoded mask is safe to draw.
 
     The raster must be the same size as the box, must contain real foreground,
-    and must clear the confidence floor. A null confidence is a miss.
+    and must clear the confidence floor. A null confidence is a miss. Masks
+    under min_foreground pixels also need small_mask_confidence, since a few
+    confident pixels are more likely a stray edge than the whole part.
     """
     if confidence is None or float(confidence) < min_confidence:
         return False
@@ -48,7 +65,12 @@ def evaluate_mask(raster: np.ndarray, bounds: tuple[int, int, int, int],
         return False
     if raster.size == 0 or int(raster.max()) == 0:
         return False
-    return int((raster > 0).sum()) >= min_foreground
+    foreground = int((raster > 0).sum())
+    if foreground < _foreground_floor(bounds):
+        return False
+    if foreground < min_foreground and float(confidence) < small_mask_confidence:
+        return False
+    return True
 
 
 def segment_part(api: MetaApi, frame_png: str, part: str, allow_retry: bool = False) -> dict | None:

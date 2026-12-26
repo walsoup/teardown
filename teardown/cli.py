@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 
-from . import guide, ingest, orchestrate, render
+from . import budget, guide, ingest, orchestrate, render
 from .meta_api import MissingApiKey
 
 
@@ -121,10 +121,11 @@ def _run(args) -> int:
 def _real_run(args, duration: float):
     from . import segment as segment_mod
     from . import steps as steps_mod
+    from .metering import MeteredApi
     from .meta_api import MetaApi
 
     meter = _maybe_meter(duration)
-    api = _MeteredApi(MetaApi(), meter) if meter is not None else MetaApi()
+    api = MeteredApi(MetaApi(), meter) if meter is not None else MetaApi()
     try:
         transcript = orchestrate.ensure_transcript(api, args.video, args.out)
         chars = sum(len(chunk.get("text") or "") for chunk in transcript)
@@ -168,71 +169,11 @@ def _real_run(args, duration: float):
     return plan, images
 
 
-class _MeteredApi:
-    """Same reserve-before-call accounting the web demo uses."""
-
-    def __init__(self, inner, meter):
-        self._inner = inner
-        self.meter = meter
-        orig_chunk = inner._transcribe_chunk
-
-        def metered_chunk(wav_path):
-            dur = 30.0
-            try:
-                dur = ingest.probe_duration(wav_path)
-            except Exception:
-                pass
-            est = meter.asr_before(dur)
-            try:
-                return orig_chunk(wav_path)
-            finally:
-                meter.asr_after(dur, est)
-
-        inner._transcribe_chunk = metered_chunk
-
-    def respond(self, model, content, **extra):
-        web = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
-        if web not in sys.path:
-            sys.path.insert(0, web)
-        import budget
-
-        max_out = extra.get("max_output_tokens") or 2000
-        if max_out > 4000:
-            est_in = budget.EST["planner_input_tokens"]
-            est_out = int(max_out * 1.06)
-        else:
-            est_in = budget.EST["pick_input_tokens"]
-            est_out = int(max_out * 1.25)
-        est = self.meter.spark_before(est_in, est_out)
-        try:
-            return self._inner.respond(model, content, **extra)
-        finally:
-            self.meter.spark_after(est, self._inner.last_usage)
-
-    def respond_stream(self, model, content, **extra):
-        est = self.meter.sam_before()
-        try:
-            yield from self._inner.respond_stream(model, content, **extra)
-        finally:
-            self.meter.sam_after(est)
-
-    def upload_file(self, path, purpose="user_data"):
-        return self._inner.upload_file(path, purpose)
-
-    def transcribe_timed(self, wav_path, window_s=30.0, progress=None, **extra):
-        return self._inner.transcribe_timed(wav_path, window_s, progress=progress, **extra)
-
-
 def _maybe_meter(duration: float):
     if not os.environ.get("LEDGER_GITHUB_TOKEN"):
         print("warning: LEDGER_GITHUB_TOKEN is not set, so this run is not on the shared ledger.",
               file=sys.stderr)
         return None
-    web = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
-    if web not in sys.path:
-        sys.path.insert(0, web)
-    import budget
-
     model = os.environ.get("TEARDOWN_SPARK_MODEL", "muse-spark-1.3")
     max_steps = int(os.environ.get("TEARDOWN_MAX_STEPS", "35"))
     reservation = budget.job_reservation(duration, max_steps, model)
@@ -245,11 +186,6 @@ def _maybe_meter(duration: float):
 
 
 def _settle(meter) -> None:
-    web = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
-    if web not in sys.path:
-        sys.path.insert(0, web)
-    import budget
-
     try:
         budget.settle(meter.job_id, meter.actual)
     except Exception as exc:
@@ -281,6 +217,9 @@ def _mock_plan(duration: float) -> dict:
         "tools_summary": ["Phillips screwdriver"],
         "steps": steps,
         "coverage_warning": False,
+        "duration": float(duration),
+        "dropped": 0,
+        "total_candidates": int(n),
     }
 
 

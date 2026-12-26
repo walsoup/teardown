@@ -22,34 +22,33 @@ def set_stage(job_id, stage, pct=None, detail=""):
 
 
 def load_plan(job_id):
-    p = os.path.join(DATA, job_id, "plan.json")
-    if not os.path.isfile(p):
-        return None
+    return read_plan(os.path.join(DATA, job_id, "plan.json"))
+
+
+def read_plan(path):
+    """A plan the guide page can render, or None."""
     try:
-        with open(p, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             plan = json.load(fh)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
-    if not isinstance(plan, dict) or not isinstance(plan.get("steps"), list):
+    if not isinstance(plan, dict) or not isinstance(plan.get("device"), str):
         return None
-    if not plan["steps"]:
+    steps = plan.get("steps")
+    if not isinstance(steps, list) or not steps or not all(map(_renderable, steps)):
         return None
-    if not isinstance(plan.get("device"), str):
-        return None
-    for step in plan["steps"]:
-        # The guide page indexes s["title"], s["t"], and s["image"]; a
-        # hand-edited plan.json missing those would 500 in the handler.
-        if not isinstance(step, dict):
-            return None
-        if not isinstance(step.get("title"), str) or not isinstance(step.get("t"), (int, float)):
-            return None
-        if isinstance(step.get("t"), bool) or not math.isfinite(step["t"]):
-            return None
-        # The pipeline always writes an image path per step; a plan
-        # missing it is malformed, not renderable.
-        if not isinstance(step.get("image"), str) or not step["image"]:
-            return None
     return plan
+
+
+def _renderable(step):
+    """Title, finite time, and an image path. The path is "" when no frame
+    could be taken, which costs that step its picture and nothing else."""
+    return (isinstance(step, dict)
+            and isinstance(step.get("title"), str)
+            and isinstance(step.get("t"), (int, float))
+            and not isinstance(step["t"], bool)
+            and math.isfinite(step["t"])
+            and isinstance(step.get("image"), str))
 
 
 def _write_status(job_id, **fields):

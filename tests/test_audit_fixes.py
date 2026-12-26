@@ -369,32 +369,12 @@ def test_empty_steps_rejected():
         parse_steps(json.dumps({"device": "d", "tools_summary": [], "steps": []}), 60, None)
 
 
-# F9: token-looking model text survives template substitution literally.
-def test_template_tokens_not_reexpanded():
-    import handler
-    import pages
+# F9: slot-looking model text is printed, not expanded.
+def test_template_slots_not_reexpanded():
+    from templating import fill
 
-    subs = {
-        "__STEPHARDWARE__": "[]",
-        "__STEPTIMES__": "[]",
-        "__CSS__": "",
-        "__DEVICE__": html_mod.escape("Phone __PROGRESS__ model"),
-        "__NSTEPS__": "1",
-        "__JOB__": "j",
-        "__POSTER__": "",
-        "__TOOLS__": "",
-        "__PARTS__": "",
-        "__TRUNCATION__": "",
-        "__ATTRIBUTION__": "",
-        "__STEPS__": "",
-        "__RAIL__": "",
-        "__PROGRESS__": "<SEGS>",
-    }
-    resp = re.sub(r"__(?:STEPHARDWARE|STEPTIMES|CSS|DEVICE|NSTEPS|JOB|POSTER|TOOLS|PARTS|TRUNCATION|ATTRIBUTION|STEPS|RAIL|PROGRESS)__",
-                  lambda m: subs[m.group(0)], pages.GUIDE)
-    assert "Phone __PROGRESS__ model" in resp
-    assert "Phone <SEGS> model" not in resp
-    assert "subs[match.group(0)]" in open(handler.__file__, encoding="utf-8").read()
+    page = fill("<h1>{{device}}</h1>{{steps}}", {"device": "Phone {{steps}} model", "steps": "<ol>"})
+    assert page == "<h1>Phone {{steps}} model</h1><ol>"
 
 
 # F10: JSON null title/instruction drops the step instead of rendering "None".
@@ -499,7 +479,7 @@ def test_guide_poster_tolerates_missing_image(tmp_path, monkeypatch):
         conn.request("GET", f"/jobs/{job}", headers={"Cookie": cookie})
         resp = conn.getresponse()
         assert resp.status == 200
-        assert b"stepTimes" in resp.read()
+        assert b'data-seek="1.000"' in resp.read()
         conn.close()
     finally:
         server.shutdown()
@@ -523,7 +503,7 @@ def test_load_plan_rejects_nan_t_and_empty_steps(tmp_path, monkeypatch):
 
 # G2: the reservation covers the planner's JSON-repair retry (2 calls).
 def test_reservation_covers_planner_repair_retry(monkeypatch):
-    import budget
+    from teardown import budget
 
     monkeypatch.setattr(budget, "TOKEN", "")
     res = budget.job_reservation(90, 6, "muse-spark-1.3")
@@ -540,7 +520,7 @@ def test_reservation_covers_planner_repair_retry(monkeypatch):
 
 # G3: concurrent check/add pairs cannot overspend the reservation.
 def test_meter_atomic_under_concurrency(monkeypatch):
-    import budget
+    from teardown import budget
 
     monkeypatch.setattr(budget, "TOKEN", "")
     meter = budget.JobMeter("job", 0.002, "muse-spark-1.3")

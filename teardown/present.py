@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import math
+
 
 def approx_clock(t: float) -> str:
     """Human timestamp. Step times are only known to the ASR window."""
-    import math
-
     try:
         t = float(t)
     except (TypeError, ValueError):
@@ -15,6 +15,41 @@ def approx_clock(t: float) -> str:
         t = 0.0
     t = max(0, int(t))
     return f"about {t // 60:02d}:{t % 60:02d} (±30s)"
+
+
+def _mmss(t: float) -> str:
+    return f"{int(t) // 60:02d}:{int(t) % 60:02d}"
+
+
+def step_when(step: dict) -> str:
+    """"between 00:30 and 01:00" for a verified step, else the rough clock."""
+    try:
+        start, end = float(step["window_start"]), float(step["window_end"])
+    except (KeyError, TypeError, ValueError):
+        return approx_clock(step.get("t") or 0)
+    if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
+        return approx_clock(step.get("t") or 0)
+    return f"between {_mmss(start)} and {_mmss(end)}"
+
+
+def seek_time(step: dict) -> float:
+    """Where the player should open: the frame shown, else the window start."""
+    for key in ("frame_t", "t"):
+        value = step.get(key)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            return max(0.0, float(value))
+    return 0.0
+
+
+def coverage_note(plan: dict) -> str:
+    """Plain-language gap warning, or "" when the plan covered the video."""
+    if not plan.get("coverage_warning"):
+        return ""
+    dropped, total = plan.get("dropped") or 0, plan.get("total_candidates") or 0
+    if dropped and total:
+        return (f"{dropped} of {total} proposed steps could not be matched to the narration "
+                "and were left out, so this guide may be missing actions.")
+    return "The steps stop well before the end of the video, so this guide may be missing actions."
 
 
 def standard_precaution(part: str) -> str | None:

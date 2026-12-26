@@ -8,6 +8,7 @@ client so the web app can meter them and the CLI can pass a plain client.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -108,12 +109,26 @@ def ensure_transcript(api, video_path: str, out_dir: str, progress=None) -> list
     return windows
 
 
+def _digest(payload) -> str:
+    text = json.dumps(payload, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
 def ensure_plan(api, video_path: str, transcript, duration: float, out_dir: str, plan_fn) -> dict:
-    """Return the plan, uploading the video only when no file id is saved yet."""
+    """Return the plan, uploading the video only when no file id is saved yet.
+
+    A cached plan is reused only for the same video, transcript and model, so
+    step times from an earlier transcript are never silently carried over.
+    """
     partial = os.path.join(out_dir, "plan.partial.json")
+    key = _digest([transcript, float(duration),
+                   os.environ.get("TEARDOWN_SPARK_MODEL", "muse-spark-1.3")])
     if os.path.isfile(partial) and _source_matches(out_dir, video_path, "plan"):
-        plan = read_json(partial)
-        if isinstance(plan, dict) and plan.get("steps"):
+        try:
+            plan = read_json(partial)
+        except (OSError, ValueError):
+            plan = None
+        if isinstance(plan, dict) and plan.get("steps") and plan.get("_cache_key") == key:
             return plan
     upload_path = os.path.join(out_dir, "upload.json")
     if os.path.isfile(upload_path):
@@ -134,9 +149,42 @@ def ensure_plan(api, video_path: str, transcript, duration: float, out_dir: str,
         atomic_json(upload_path, {"file_id": video_id,
                                   "video": _video_fingerprint(video_path)})
     plan = plan_fn(api, video_id, transcript, duration)
+    plan["_cache_key"] = key
     atomic_json(partial, plan)
     _record_source(out_dir, video_path, "plan")
     return plan
+
+
+FRAMES_PER_STEP = 5
+
+
+def _window(step: dict) -> tuple[float, float]:
+    start = float(step.get("window_start", step.get("t") or 0.0))
+    return start, float(step.get("window_end", start))
+
+
+def sample_times(steps: list[dict], index: int, duration: float) -> list[float]:
+    """Candidate frame times for one step.
+
+    A verified step is only known to fall somewhere in its transcript window,
+    so the candidates spread across that whole window. Steps that share a
+    window split it in narration order, which keeps them from all choosing
+    from the same frames. An untimed step looks a few seconds either side.
+    """
+    step = steps[index]
+    start, end = _window(step)
+    last = max(0.0, (duration if duration > 0 else end) - 0.5)
+    if end - start > 2.0:
+        peers = [i for i, other in enumerate(steps) if _window(other) == (start, end)]
+        share = (end - start) / len(peers)
+        low = start + share * peers.index(index)
+        margin = min(0.5, share / 4)
+        first, final = low + margin, low + share - margin
+        gap = (final - first) / (FRAMES_PER_STEP - 1)
+        times = [first + gap * j for j in range(FRAMES_PER_STEP)]
+    else:
+        times = [float(step.get("t") or 0.0) + delta for delta in (-8, -4, 0, 4, 8)]
+    return sorted({round(min(max(0.0, t), last), 3) for t in times})
 
 
 def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
@@ -161,28 +209,24 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
 
     def one(index: int, step: dict) -> None:
         marker_path = os.path.join(steps_dir, f"step-{index + 1}.json")
+        times = sample_times(steps, index, duration)
+        # A re-planned video can put a different step at this index.
+        step_key = _digest([step.get("title"), step.get("part"), times])
         if os.path.isfile(marker_path) and _source_matches(out_dir, video_path, "steps"):
             saved = read_json(marker_path)
-            if isinstance(saved, dict) and saved.get("image") and not saved.get("segment_retryable"):
+            if (isinstance(saved, dict) and saved.pop("key", None) == step_key
+                    and saved.get("image") and not saved.get("segment_retryable")):
                 # The marker claims a finished image; only trust it while
                 # the file is still on disk (cleanup/disk pressure may
                 # have removed it after the marker was written).
                 if os.path.isfile(os.path.join(out_dir, saved["image"])):
                     step.update(saved)
                     return
-        offsets = (-8, -4, 0, 4, 8)
-        times = []
-        paths = []
-        seen = set()
-        for j, delta in enumerate(offsets):
-            moment = min(max(0.0, float(step["t"]) + delta), max(0.0, duration - 0.5))
-            key = round(moment, 3)
-            if key in seen:
-                continue
-            seen.add(key)
-            path = os.path.join(steps_dir, f"cand-{index + 1}-{j}.png")
-            times.append(moment)
-            paths.append(path)
+        paths = [os.path.join(steps_dir, f"cand-{index + 1}-{j}.png") for j in range(len(times))]
+        for path in paths:
+            # A leftover from an earlier plan must not pass for a new frame.
+            if os.path.isfile(path):
+                os.remove(path)
         try:
             ingest.extract_frames(video_path, times, paths)
         except Exception as exc:
@@ -190,7 +234,7 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
             step["image"] = ""
             step["step_error"] = str(exc)[:200]
             step["candidates"] = []
-            atomic_json(marker_path, _marker(step))
+            atomic_json(marker_path, {**_marker(step), "key": step_key})
             return
         candidates = [(t, p) for t, p in zip(times, paths)
                       if os.path.isfile(p) and os.path.getsize(p) > 0]
@@ -199,7 +243,7 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
             step["image"] = ""
             step["step_error"] = "no usable candidate frames"
             step["candidates"] = []
-            atomic_json(marker_path, _marker(step))
+            atomic_json(marker_path, {**_marker(step), "key": step_key})
             return
         try:
             pick = pick_frame(api, candidates, step.get("part") or "part", step.get("title") or "")
@@ -209,7 +253,8 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
             pick = len(candidates) // 2
         if not isinstance(pick, int) or not (0 <= pick < len(candidates)):
             pick = len(candidates) // 2
-        frame = candidates[pick][1]
+        # The moment actually shown, so the player can open on it.
+        step["frame_t"], frame = candidates[pick]
         final = os.path.join(steps_dir, f"step-{index + 1}.png")
         try:
             hit = segment_part(api, frame, step.get("part") or "part")
@@ -242,7 +287,7 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
             step["segment_retryable"] = isinstance(exc, SegmentTransient)
         step["candidates"] = [os.path.relpath(path, out_dir).replace(os.sep, "/")
                               for _t, path in candidates]
-        atomic_json(marker_path, _marker(step))
+        atomic_json(marker_path, {**_marker(step), "key": step_key})
 
     if workers is None:
         workers = int(os.environ.get("TEARDOWN_STEP_WORKERS", "4"))
@@ -254,19 +299,21 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
                 on_step(index, count)
         return plan
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(one, index, step): index for index, step in enumerate(steps)}
+        futures = [pool.submit(one, index, step) for index, step in enumerate(steps)]
         finished = 0
+        # Steps finish out of order; report how many are done, not which one.
         for future in as_completed(futures):
             future.result()
             finished += 1
             if on_step:
-                on_step(futures[future], count)
+                on_step(finished - 1, count)
     return plan
 
 
 def _marker(step: dict) -> dict:
     return {
         "image": step.get("image") or "",
+        "frame_t": step.get("frame_t"),
         "segmented": bool(step.get("segmented")),
         "segment_retryable": bool(step.get("segment_retryable")),
         "step_error": step.get("step_error") or "",

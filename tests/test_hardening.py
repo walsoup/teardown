@@ -3,7 +3,6 @@
 import json
 import os
 from types import SimpleNamespace
-from urllib.parse import unquote
 
 import numpy as np
 import pytest
@@ -151,6 +150,22 @@ def test_evaluate_mask_floors():
     assert not evaluate_mask(speck, (0, 0, 20, 10), 0.9)
 
 
+def test_evaluate_mask_keeps_small_mask_when_confident():
+    small = np.zeros((20, 20), dtype=np.uint8)
+    small.flat[:20] = 255
+    assert evaluate_mask(small, (0, 0, 20, 20), 0.55)
+
+
+def test_evaluate_mask_rejects_small_mask_at_base_confidence():
+    small = np.zeros((20, 20), dtype=np.uint8)
+    small.flat[:20] = 255
+    assert not evaluate_mask(small, (0, 0, 20, 20), 0.40)
+    # At or above the old absolute floor the base confidence still applies.
+    big = np.zeros((20, 20), dtype=np.uint8)
+    big.flat[:48] = 255
+    assert evaluate_mask(big, (0, 0, 20, 20), 0.40)
+
+
 def test_build_guide_escapes_and_keeps_dollars(tmp_path):
     image = tmp_path / "step.png"
     image.write_bytes(b"\x89PNG\r\nnot-really")
@@ -184,7 +199,7 @@ def test_build_guide_escapes_and_keeps_dollars(tmp_path):
 
 
 def test_budget_meter_keeps_estimates_and_does_not_double_count(monkeypatch):
-    import budget
+    from teardown import budget
 
     monkeypatch.setattr(budget, "TOKEN", "")
     state = {"spent_usd": 19.0, "reserved": {"other": 0.8, "me": 5.0}}
@@ -225,7 +240,10 @@ def test_web_guards(tmp_path, monkeypatch):
     (victim / "video.mp4").write_bytes(b"secret")
     outside = tmp_path / "outside.mp4"
     outside.write_bytes(b"nope")
-    (data / job / "leak.mp4").symlink_to(outside)
+    try:
+        (data / job / "leak.mp4").symlink_to(outside)
+    except OSError:
+        pass  # Windows needs a privilege for symlinks; the None check below still holds
 
     assert app.safe_job_path(job, "video.mp4", data_root=str(data))
     assert app.safe_job_path(job, "../victim/video.mp4", data_root=str(data)) is None
@@ -252,9 +270,6 @@ def test_web_guards(tmp_path, monkeypatch):
     assert not app.csrf_ok(stub, app.csrf_token(other_sid))
     anon = SimpleNamespace(headers={})
     assert not app.csrf_ok(anon, token)
-    script = app.json_for_script({"fasteners": "</script><img>"})
-    assert "<" not in script
-    assert "\\u003c" in script
 
     job_id = "ab" * 16
     monkeypatch.setenv("HOST", "127.0.0.1")
@@ -325,7 +340,7 @@ def test_http_admission_and_traversal(monkeypatch):
         headers = home_headers
         assert status == 200
         text = body.decode()
-        assert "__CSRF__" not in text
+        assert "{{" not in text
         assert "contributor" in text
         assert "no-store" in headers.get("Cache-Control", "")
         assert "frame-ancestors 'none'" in headers.get("Content-Security-Policy", "")
@@ -363,7 +378,7 @@ def test_http_admission_and_traversal(monkeypatch):
 
         status, location, _headers, _body = post(bad)
         assert status == 303
-        assert "form token" in unquote(location or "")
+        assert location == "/?e=csrf"
         assert jobs.JOBS == {}
 
         good = bad.replace(b"wrong", token.encode())
@@ -372,8 +387,11 @@ def test_http_admission_and_traversal(monkeypatch):
         assert location and location.startswith("/jobs/")
         assert "HttpOnly" in headers.get("Set-Cookie", "")
         assert "Secure" not in headers.get("Set-Cookie", "")
+        # The refused post above did not count, so a second guide is allowed.
         status, location, _headers, _body = post(good, {"X-Forwarded-For": "9.9.9.9"})
-        assert "slow down" in unquote(location or "")
+        assert location and location.startswith("/jobs/")
+        status, location, _headers, _body = post(good, {"X-Forwarded-For": "7.7.7.7"})
+        assert location == "/?e=rate"
 
         owned = next(iter(jobs.JOBS))
         other = "b" * 32
@@ -404,7 +422,7 @@ def test_http_admission_and_traversal(monkeypatch):
             "Host": f"127.0.0.1:{port}",
         }
         status, location, _headers, _body = request("POST", "/jobs", good, foreign)
-        assert "did not come from this site" in unquote(location or "")
+        assert location == "/?e=origin"
     finally:
         server.shutdown()
         server.server_close()

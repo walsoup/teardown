@@ -9,6 +9,16 @@ from urllib.parse import urlparse
 
 from config import ALLOWED_FILE_EXT, COOKIE_KEY, DATA, YOUTUBE_HOSTS
 
+def is_loopback():
+    return os.environ.get("HOST", "127.0.0.1") in ("127.0.0.1", "localhost", "::1")
+
+
+def _cookie_flags():
+    """Secure only when the process is not bound to loopback."""
+    flags = "Path=/; Max-Age=86400; HttpOnly; SameSite=Lax"
+    return flags if is_loopback() else flags + "; Secure"
+
+
 def _sign_ids(ids):
     return hmac.new(COOKIE_KEY, ".".join(ids).encode(), hashlib.sha256).hexdigest()[:32]
 
@@ -28,19 +38,16 @@ def _valid_cookie_ids(header):
 
 
 def cookie_header(ids):
-    """Set-Cookie value. Secure only when the process is not bound to loopback."""
-    payload = ".".join(ids) + "." + _sign_ids(ids)
-    flags = "Path=/; Max-Age=86400; HttpOnly; SameSite=Lax"
-    host = os.environ.get("HOST", "127.0.0.1")
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        flags += "; Secure"
-    return f"td_jobs={payload}; {flags}"
+    """Set-Cookie value listing the guides this browser may open."""
+    return f"td_jobs={'.'.join(ids)}.{_sign_ids(ids)}; {_cookie_flags()}"
 
 
 def youtube_url_ok(url):
     parsed = urlparse(url or "")
     return (parsed.scheme == "https" and parsed.hostname in YOUTUBE_HOSTS
             and not parsed.username and not parsed.password)
+
+
 def new_session_cookie():
     """A fresh session id and its signed Set-Cookie value. The CSRF token is
     bound to this cookie, so a token read cross-site (or replayed from an
@@ -49,11 +56,8 @@ def new_session_cookie():
     fails closed."""
     sid = secrets.token_hex(16)
     sig = hmac.new(COOKIE_KEY, ("td-s|" + sid).encode(), hashlib.sha256).hexdigest()[:32]
-    flags = "Path=/; Max-Age=86400; HttpOnly; SameSite=Lax"
-    host = os.environ.get("HOST", "127.0.0.1")
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        flags += "; Secure"
-    return sid, f"td_s={sid}.{sig}; {flags}"
+    return sid, f"td_s={sid}.{sig}; {_cookie_flags()}"
+
 
 def session_id(header):
     """The validated session id from a Cookie header, or None."""
@@ -67,6 +71,7 @@ def session_id(header):
                 if hmac.compare_digest(expected, segs[1]):
                     return segs[0]
     return None
+
 
 def csrf_token(sid):
     return hmac.new(COOKIE_KEY, ("teardown-csrf-v1|" + (sid or "")).encode(),
@@ -90,14 +95,6 @@ def client_ip(handler):
         if forwarded:
             return forwarded
     return peer
-
-
-def json_for_script(payload):
-    """JSON that cannot close a surrounding script tag."""
-    return (json.dumps(payload)
-            .replace("<", "\\u003c")
-            .replace(">", "\\u003e")
-            .replace("&", "\\u0026"))
 
 
 def safe_job_path(job_id, rel, data_root=None):

@@ -67,7 +67,8 @@ def test_pick_empty():
 
 from youtube import _public_https  # noqa: E402
 
-def test_public_https_accepts_public_host():
+def test_public_https_accepts_public_host(monkeypatch):
+    monkeypatch.setattr("socket.getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 443))])
     assert _public_https("https://yt.chocolatemoo53.com/api/v1/videos/x")
 
 def test_public_https_rejects_non_https():

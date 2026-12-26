@@ -1,5 +1,7 @@
 # teardown - build plan
 
+> Kept for history. This is the plan from the hackathon in November 2026, not the current design. See the [README](../README.md).
+
 Meta Global AI Developer Hackathon 2026. Indie track, theme "Build for Your World".
 Facts below verified against the live participant guide (cerebralvalley.ai/e/meta-ai-developer-hackathon/details) on Nov 1, 2026.
 
@@ -63,4 +65,4 @@ Stretch, only if ahead: tools list per guide, difficulty/time estimate, PDF expo
 ## Open questions
 
 - Teammate eligibility: a support email about adding a friend is still unanswered; solo is the default until it lands. Teams cap at 4, everyone must be individually accepted.
-- Repo visibility is still the owner's call before submission. The tree ships an MIT [LICENSE](LICENSE); swap it if you want a different one.
+- Repo visibility is still the owner's call before submission. The tree ships an MIT [LICENSE](../LICENSE); swap it if you want a different one.

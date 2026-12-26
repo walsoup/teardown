@@ -274,6 +274,9 @@ class H(BaseHTTPRequestHandler):
         path = safe_job_path(job, "guide.pdf")
         # A truncated file from an interrupted run is rebuilt, not served.
         if not path or not is_complete_pdf(path):
+            if not load_plan(job):
+                self._text("The guide is not ready yet", 404)
+                return
             try:
                 path = build_pdf(job)
             except Exception as exc:

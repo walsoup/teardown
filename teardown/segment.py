@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import struct
 import time
 
 import numpy as np
@@ -22,10 +23,11 @@ MIN_CONFIDENCE = 0.35
 # Below this many foreground pixels a mask is small enough to be a stray
 # edge of the part, so it must also clear SMALL_MASK_CONFIDENCE.
 MIN_FOREGROUND = 48
-# The speck floor scales with the box's short side (a large frame needs more
-# pixels than a thumbnail to believe a mask), but never drops below 12.
+# The speck floor scales with the frame's short side (a large frame needs more
+# pixels than a thumbnail to believe a mask), but never drops below 12. The
+# ratio gives 21 pixels at 480p, 32 at 720p and 48 at 1080p.
 MIN_FOREGROUND_FLOOR = 12
-FOREGROUND_FLOOR_RATIO = 0.015
+FOREGROUND_FLOOR_RATIO = 48 / 1080
 SMALL_MASK_CONFIDENCE = 0.5
 
 
@@ -37,23 +39,30 @@ class SegmentTransient(Exception):
     a transient API failure."""
 
 
-def _foreground_floor(bounds: tuple[int, int, int, int]) -> int:
-    """Smallest believable mask for this box, scaled by its short side."""
-    left, top, right, bottom = (int(v) for v in bounds)
-    short_side = min(bottom - top, right - left)
-    return max(MIN_FOREGROUND_FLOOR, int(FOREGROUND_FLOOR_RATIO * short_side))
+def _foreground_floor(frame_short_side: int) -> int:
+    """Smallest believable mask, in pixels, for a frame of this size."""
+    return max(MIN_FOREGROUND_FLOOR, round(FOREGROUND_FLOOR_RATIO * frame_short_side))
+
+
+def _png_short_side(png: bytes) -> int:
+    """Shorter side from the PNG header, or 0 when it is not a PNG."""
+    if len(png) < 24 or not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        return 0
+    return min(struct.unpack(">II", png[16:24]))
 
 
 def evaluate_mask(raster: np.ndarray, bounds: tuple[int, int, int, int],
                   confidence: float | None, min_confidence: float = MIN_CONFIDENCE,
                   min_foreground: int = MIN_FOREGROUND,
-                  small_mask_confidence: float = SMALL_MASK_CONFIDENCE) -> bool:
+                  small_mask_confidence: float = SMALL_MASK_CONFIDENCE,
+                  frame_short_side: int = 0) -> bool:
     """True when a decoded mask is safe to draw.
 
     The raster must be the same size as the box, must contain real foreground,
     and must clear the confidence floor. A null confidence is a miss. Masks
     under min_foreground pixels also need small_mask_confidence, since a few
     confident pixels are more likely a stray edge than the whole part.
+    frame_short_side raises the speck floor for larger frames.
     """
     if confidence is None or float(confidence) < min_confidence:
         return False
@@ -66,7 +75,7 @@ def evaluate_mask(raster: np.ndarray, bounds: tuple[int, int, int, int],
     if raster.size == 0 or int(raster.max()) == 0:
         return False
     foreground = int((raster > 0).sum())
-    if foreground < _foreground_floor(bounds):
+    if foreground < _foreground_floor(frame_short_side):
         return False
     if foreground < min_foreground and float(confidence) < small_mask_confidence:
         return False
@@ -122,7 +131,9 @@ def segment_part(api: MetaApi, frame_png: str, part: str, allow_retry: bool = Fa
 
 def _segment_once(api: MetaApi, frame_png: str, part: str) -> dict | None:
     with open(frame_png, "rb") as fh:
-        data_url = "data:image/png;base64," + base64.b64encode(fh.read()).decode()
+        png = fh.read()
+    data_url = "data:image/png;base64," + base64.b64encode(png).decode()
+    frame_short_side = _png_short_side(png)
 
     events = api.respond_stream(
         "sam-3.1",
@@ -151,7 +162,7 @@ def _segment_once(api: MetaApi, frame_png: str, part: str) -> dict | None:
             continue
         bounds = record.bounds
         box = (int(bounds.left), int(bounds.top), int(bounds.right), int(bounds.bottom))
-        if not evaluate_mask(raster, box, confidence):
+        if not evaluate_mask(raster, box, confidence, frame_short_side=frame_short_side):
             continue
         accepted.append({
             "bounds": box,

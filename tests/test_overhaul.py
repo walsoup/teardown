@@ -67,3 +67,61 @@ def test_landing_shows_known_errors_only(code, shown):
     page = landing_page([], "token", code)
     assert ('role="alert"' in page) is shown
     assert "{{" not in page
+
+
+def test_coverage_note_names_each_cause():
+    from teardown.present import coverage_note
+
+    few = {"coverage_warning": True, "dropped": 1, "total_candidates": 20}
+    many = {"coverage_warning": True, "dropped": 4, "total_candidates": 20}
+    early = "stop well before the end"
+    assert coverage_note({**few, "ends_early": True}).startswith("The steps stop well")
+    assert "1 of 20" not in coverage_note({**few, "ends_early": True})
+    assert early not in coverage_note({**many, "ends_early": False})
+    both = coverage_note({**many, "ends_early": True})
+    assert "4 of 20" in both and early in both
+    # Saved before ends_early was recorded.
+    assert early in coverage_note(few)
+    assert coverage_note(many).startswith("4 of 20")
+
+
+def test_early_ending_plan_with_one_drop_says_so():
+    from teardown.present import coverage_note
+    from teardown.steps import parse_steps
+
+    good = {"t": 0, "anchor_quote": "pull the battery", "part": "battery", "title": "Pull", "instruction": "Pull."}
+    plan = parse_steps(json.dumps({"device": "d", "steps": [good] * 19 + [{**good, "t": "soon"}]}),
+                       600, [{"t": 0.0, "text": "now pull the battery out"}])
+    assert plan["dropped"] == 1 and plan["ends_early"]
+    assert coverage_note(plan).startswith("The steps stop well")
+
+
+def test_speck_floor_scales_with_the_frame(tmp_path):
+    import cv2
+    import numpy as np
+
+    from teardown.segment import _foreground_floor, _png_short_side, evaluate_mask
+
+    assert [_foreground_floor(side) for side in (0, 240, 480, 720, 1080, 2160)] == [12, 12, 21, 32, 48, 96]
+    path = tmp_path / "frame.png"
+    cv2.imwrite(str(path), np.zeros((720, 1280, 3), np.uint8))
+    assert _png_short_side(path.read_bytes()) == 720
+    assert _png_short_side(b"not a png") == 0
+    speck = np.zeros((800, 800), np.uint8)
+    speck.flat[:20] = 255
+    assert evaluate_mask(speck, (0, 0, 800, 800), 0.9, frame_short_side=240)
+    assert not evaluate_mask(speck, (0, 0, 800, 800), 0.9, frame_short_side=1080)
+
+
+@pytest.mark.parametrize("plan,status", [(None, 404), ({"steps": []}, 500)])
+def test_pdf_status_when_not_ready_or_broken(monkeypatch, plan, status):
+    import handler
+
+    sent = []
+    h = handler.H.__new__(handler.H)
+    h._text = lambda message, code: sent.append(code)
+    monkeypatch.setattr(handler, "pdf_enabled", lambda: True)
+    monkeypatch.setattr(handler, "load_plan", lambda job: plan)
+    monkeypatch.setattr(handler, "build_pdf", lambda job: None)
+    h._job_pdf("a" * 32)
+    assert sent == [status]

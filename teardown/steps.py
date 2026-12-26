@@ -18,6 +18,7 @@ import re
 import unicodedata
 
 from .meta_api import MetaApi
+from .present import DROP_WARN_RATIO
 
 SPARK_MODEL = os.environ.get("TEARDOWN_SPARK_MODEL", "muse-spark-1.3")
 
@@ -287,14 +288,15 @@ def parse_steps(text: str, duration: float, timed_transcript=None,
         # job done with 0 steps and settling the full spend.
         raise ValueError("plan has no usable steps")
     # Warn when the plan stops well short of the end of the video, or when more
-    # than 15% of the proposed steps failed verification.
+    # than DROP_WARN_RATIO of the proposed steps failed verification.
     ends_early = bool(chunks) and duration - steps[-1]["t"] > window_s * 2
-    coverage_warning = ends_early or len(dropped) / len(raw_steps) > 0.15
+    coverage_warning = ends_early or len(dropped) / len(raw_steps) > DROP_WARN_RATIO
     return {
         "device": str(data.get("device") or "device"),
         "tools_summary": _as_tools(data.get("tools_summary")),
         "steps": steps,
         "coverage_warning": coverage_warning,
+        "ends_early": ends_early,
         "duration": float(duration),
         "dropped": len(dropped),
         "dropped_details": dropped,

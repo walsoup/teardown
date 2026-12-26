@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import math
 
+# Warn when more than this share of the proposed steps had to be left out.
+DROP_WARN_RATIO = 0.15
+
 
 def approx_clock(t: float) -> str:
     """Human timestamp. Step times are only known to the ASR window."""
@@ -46,10 +49,17 @@ def coverage_note(plan: dict) -> str:
     if not plan.get("coverage_warning"):
         return ""
     dropped, total = plan.get("dropped") or 0, plan.get("total_candidates") or 0
-    if dropped and total:
-        return (f"{dropped} of {total} proposed steps could not be matched to the narration "
-                "and were left out, so this guide may be missing actions.")
-    return "The steps stop well before the end of the video, so this guide may be missing actions."
+    many_dropped = bool(total) and dropped / total > DROP_WARN_RATIO
+    reasons = []
+    if many_dropped:
+        reasons.append(f"{dropped} of {total} proposed steps could not be verified and were left out")
+    # Plans saved before ends_early existed: it is the only other cause.
+    if plan.get("ends_early", not many_dropped):
+        reasons.append("the steps stop well before the end of the video")
+    if not reasons:
+        return ""
+    text = ", and ".join(reasons)
+    return f"{text[0].upper()}{text[1:]}, so this guide may be missing actions."
 
 
 def standard_precaution(part: str) -> str | None:

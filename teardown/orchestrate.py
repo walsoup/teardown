@@ -302,6 +302,7 @@ def illustrate(api, video_path: str, plan: dict, out_dir: str, *,
         futures = [pool.submit(one, index, step) for index, step in enumerate(steps)]
         finished = 0
         # Steps finish out of order; report how many are done, not which one.
+        # The count is zero-based, to match the index in the serial path.
         for future in as_completed(futures):
             future.result()
             finished += 1

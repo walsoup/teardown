@@ -604,8 +604,8 @@ def test_resume_rebuilds_missing_step_image(tmp_path, monkeypatch):
     assert os.path.isfile(os.path.join(str(out), plan2["steps"][0]["image"]))
 
 
-# G6: threaded progress reports the finished step's own index.
-def test_threaded_on_step_reports_step_index(tmp_path):
+# G6: threaded progress counts finished steps, so it never moves backwards.
+def test_threaded_on_step_counts_up(tmp_path):
     import time
 
     import numpy as np
@@ -636,8 +636,7 @@ def test_threaded_on_step_reports_step_index(tmp_path):
             annotate=lambda f, b, m, i, fin, **k: cv2.imwrite(
                 fin, np.zeros((8, 8, 3), np.uint8)),
             pick_frame=lambda *a: 0, workers=4, on_step=lambda i, n: seen.append(i))
-    assert sorted(seen) == [0, 1, 2, 3]
-    assert seen[0] != 0  # the slow step 0 cannot finish first
+    assert seen == [0, 1, 2, 3]  # in order, although step 0 finishes last
 
 
 # G5: webm remux replaces video.mp4 in place, no sidecar litter.

@@ -426,3 +426,41 @@ def test_http_admission_and_traversal(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize("token_ok,rights,url,cut,code", [
+    (False, "yes", "", False, "csrf"),
+    (True, "no", "", False, "rights"),
+    (True, "yes", "https://evil.example/v", False, "link"),
+    (True, "yes", "", True, "cut"),
+])
+@pytest.mark.parametrize("large", [True, False])
+def test_large_refused_uploads_use_the_hourly_allowance(monkeypatch, large, token_ok, rights, url, cut, code):
+    import io
+
+    import handler
+    from http_util import csrf_token, new_session_cookie, session_id
+
+    monkeypatch.setattr(handler, "JOBS", {})
+    monkeypatch.setattr(handler, "RATE", {})
+    monkeypatch.setattr(handler, "RATE_LIMIT_PER_HOUR", 2)
+    monkeypatch.setattr(handler, "origin_ok", lambda h: True)
+    monkeypatch.setattr(handler, "run_job", lambda *a: None)
+    cookie = new_session_cookie()[1].split(";")[0]
+    fields = {"csrf": csrf_token(session_id(cookie)) if token_ok else "wrong", "rights": rights, "url": url}
+    body = "".join(f'--b\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                   for k, v in fields.items()).encode()
+    body += b"x" * (handler.REFUNDABLE_BYTES if large else 10) + b"\r\n--b--\r\n"
+
+    def submit():
+        h = handler.H.__new__(handler.H)
+        h.client_address = ("127.0.0.1", 1)
+        h.headers = {"Content-Type": "multipart/form-data; boundary=b", "Cookie": cookie,
+                     "Content-Length": str(len(body))}
+        h.rfile = io.BytesIO(body[:-5] if cut else body)
+        with pytest.raises(handler.Refused) as refused:
+            h._accept()
+        return str(refused.value)
+
+    assert [submit() for _ in range(3)] == [code, code, "rate" if large else code]
+    assert handler.JOBS == {}

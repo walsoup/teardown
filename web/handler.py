@@ -51,6 +51,10 @@ CSP = ("default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'n
        "form-action 'self'; frame-ancestors 'none'")
 
 
+# A refused submission this small gets its hourly allowance back.
+REFUNDABLE_BYTES = 64 * 1024
+
+
 class Refused(Exception):
     """A submission turned away with one of the views.ERRORS codes."""
 
@@ -325,6 +329,8 @@ class H(BaseHTTPRequestHandler):
         raw = (self.headers.get("Content-Type") or "").startswith("application/octet-stream")
         if raw and not csrf_ok(self, self.headers.get("X-TD-CSRF")):
             raise Refused("csrf")  # known from the headers, before reading 150 MB
+        if raw and (self.headers.get("X-TD-Rights") or "").strip().lower() != "yes":
+            raise Refused("rights")
 
         ip = client_ip(self)
         job, admitted_at = self._admit(ip)
@@ -337,12 +343,14 @@ class H(BaseHTTPRequestHandler):
             JOBS[job]["attribution"] = credit
             threading.Thread(target=run_job, args=(job, video, url, ip), daemon=True).start()
         except BaseException:
-            # A refused submission costs nothing, so it must not use up the
-            # visitor's hourly allowance either.
+            # A mistyped link must not use up the visitor's hourly allowance.
+            # A large body does, whatever the reason it failed: otherwise anyone
+            # could keep writing 150 MB to disk without reaching the limit.
             JOBS.pop(job, None)
-            with ADMIT:
-                if admitted_at in RATE.get(ip, []):
-                    RATE[ip].remove(admitted_at)
+            if length <= REFUNDABLE_BYTES:
+                with ADMIT:
+                    if admitted_at in RATE.get(ip, []):
+                        RATE[ip].remove(admitted_at)
             shutil.rmtree(directory, ignore_errors=True)
             raise
         return job
@@ -364,8 +372,6 @@ class H(BaseHTTPRequestHandler):
 
     def _read_raw(self, length, video):
         """The script's upload: raw bytes, with the form fields in headers."""
-        if (self.headers.get("X-TD-Rights") or "").strip().lower() != "yes":
-            raise Refused("rights")
         if not _stream(self.rfile, length, video):
             raise Refused("cut")
         return "", _clean_credit(unquote(self.headers.get("X-TD-Attribution") or ""))
